@@ -1,4 +1,4 @@
-# Factorio 多版本自适配 / 2.1.23 稳定版开服工具
+# Factorio 多版本自适配开服工具（已适配 2.1.28）
 
 Windows 图形化专用服务器管理器，同时支持：
 
@@ -7,8 +7,9 @@ Windows 图形化专用服务器管理器，同时支持：
 - Factorio 2.1.16 测试版（build 87294）
 - Factorio 2.1.17 测试版（build 87315）
 - Factorio 2.1.23 稳定版
+- Factorio 2.1.28（build 88205；已验证 Steam experimental 分支，含太空时代）
 
-发行版同时提供 **Factorio 2.1.23 稳定版专用包**。该专用包只允许选择
+历史发行版保留 **Factorio 2.1.23 稳定版专用包**。该专用包只允许选择
 2.1.23 的 `factorio.exe`，可避免误用旧版游戏启动新存档。
 
 ## 使用
@@ -28,8 +29,8 @@ Windows 图形化专用服务器管理器，同时支持：
 
 首次启动且没有 `profile.json` 时，工具会检查 Steam 注册表、Steam 主库、
 `libraryfolders.vdf` 中的其他 Steam 库，以及常见独立安装位置，并只采用版本
-确实为 2.0.77、2.1.14、2.1.16、2.1.17 或 2.1.23 的 `factorio.exe`。发现多个受支持版本时
-自动检测优先选择 2.1.23，用户可通过“浏览”改选其他受支持版本。存档与模组目录使用当前用户的：
+确实为 2.0.77、2.1.14、2.1.16、2.1.17、2.1.23 或 2.1.28 的 `factorio.exe`。发现多个受支持版本时
+自动检测优先选择 2.1.28；已有配置明确选择的受支持版本会保留，用户可通过“浏览”改选其他受支持版本。存档与模组目录使用当前用户的：
 
 - 存档：`%APPDATA%\Factorio\saves`
 - 模组：`%APPDATA%\Factorio\mods`
@@ -43,6 +44,17 @@ Windows 图形化专用服务器管理器，同时支持：
 停止服务器时，工具会发送 RCON `/server-save`，等待存档更新时间变化并
 通过 ZIP 完整性检查后，再结束专用服务器进程。此流程用于规避 2.1.x
 Windows 测试版处理远程 `/quit` 时可能触发的崩溃。
+
+## 太空时代与实验分支
+
+工具直接使用所选游戏安装目录中的本体和 DLC 文件，不下载或分发游戏。
+要开设太空时代服务器，请先用拥有本体与 DLC 的 Steam 账号完成安装，
+在游戏“模组”菜单启用 Space Age，并保存地图；开服时选择该存档及相同模组目录。
+2.1.28 的官方依赖包含 elevated-rails、quality 和 recycler，请保持与存档一致。
+本体服务器也受支持，不强制启用 DLC。联机客户端需要相同游戏版本和模组。
+
+本机 Windows 2.1.28 的 `--version` 返回码为 1 时，只要输出完整有效的版本号，
+工具仍可识别；无版本输出、无效版本号或其他错误退出码会被拒绝。
 
 ## 成就标记修复
 
@@ -67,3 +79,18 @@ Windows 测试版处理远程 `/quit` 时可能触发的崩溃。
 python -m unittest discover -s tests -v
 python -m py_compile factorio_server_manager\app.py factorio_server_manager\core.py factorio_server_manager\shortcuts.py
 ```
+
+### 本机集成验证
+
+以下命令分别创建临时本体和太空时代地图，验证启动、RCON 在线玩家查询、
+保存完成与 ZIP 完整性。游戏与 RCON 仅绑定本机回环地址，不读取或修改个人存档。
+必须已安装太空时代及其官方依赖。
+
+```powershell
+python -m tests.local_smoke --factorio-exe "D:\steam\steamapps\common\Factorio\bin\x64\factorio.exe"
+```
+
+### 构建 Windows 便携包
+
+安装 PyInstaller 后运行 `powershell -ExecutionPolicy Bypass -File .\build-portable.ps1`。
+EXE、ZIP 与 SHA-256 校验文件生成到 `dist`，不包含本机配置、密码、游戏和存档。

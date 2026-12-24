@@ -5,3 +5,6 @@ runtime/
 profile.json
 .server-smoke*/
 .shortcut-smoke*/
+dist/
+*.spec
+.local-smoke*/

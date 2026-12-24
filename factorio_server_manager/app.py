@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import queue
+import re
 import secrets
 import socket
 import subprocess
@@ -80,17 +81,21 @@ def detect_factorio_version(executable: str) -> str:
             errors="replace",
             timeout=10,
             check=False,
+            creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise ConfigurationError(f"无法读取 Factorio 版本：{exc}") from exc
 
-    version_line = next(
-        (line.strip() for line in result.stdout.splitlines() if line.strip().startswith("Version:")),
-        "",
-    )
-    if result.returncode != 0 or not version_line:
+    # The local Windows 2.1.28 build exits with 1 after printing --version.
+    # Require a complete semantic version; auxiliary lines such as "Version: 64"
+    # must never be mistaken for the game version. Other exit codes remain errors.
+    if result.returncode not in (0, 1):
         raise ConfigurationError("无法从所选 factorio.exe 读取版本号")
-    return version_line.removeprefix("Version:").split("(", 1)[0].strip()
+    for line in result.stdout.splitlines():
+        match = re.fullmatch(r"Version:\s*(\d+\.\d+\.\d+)(?:\s+\([^\r\n]*\))?", line.strip())
+        if match:
+            return match.group(1)
+    raise ConfigurationError("无法从所选 factorio.exe 读取版本号")
 
 
 def wait_for_saved_zip(path: Path, previous_mtime_ns: int, timeout: float = 60) -> None:

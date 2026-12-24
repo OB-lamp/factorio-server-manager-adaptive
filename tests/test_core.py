@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import tempfile
 import unittest
 import zlib
@@ -62,9 +63,38 @@ class ServerCoreTests(unittest.TestCase):
 
     @patch("factorio_server_manager.app.subprocess.run")
     def test_detect_factorio_version(self, run) -> None:
-        run.return_value.returncode = 0
-        run.return_value.stdout = "Version: 2.1.23 (build 00000, win64, steam)\n"
-        self.assertEqual(detect_factorio_version("factorio.exe"), "2.1.23")
+        for code in (0, 1):
+            with self.subTest(returncode=code):
+                run.return_value.returncode = code
+                run.return_value.stdout = (
+                    "diagnostic output\nVersion: 64\n"
+                    "Version: 2.1.28 (build 88205, win64, steam)\n"
+                    "Map output version: 2.1.28-4\n"
+                )
+                self.assertEqual(detect_factorio_version("factorio.exe"), "2.1.28")
+
+    @patch("factorio_server_manager.app.subprocess.run")
+    def test_version_detection_rejects_errors_and_incomplete_versions(self, run) -> None:
+        for code, output in (
+            (1, "Version: 64\n"),
+            (0, "Version: 2.1\n"),
+            (0, "Version: 2.1.28-invalid\n"),
+            (1, "Error: failed to start\n"),
+            (2, "Version: 2.1.28 (build 88205, win64, steam)\n"),
+        ):
+            with self.subTest(returncode=code, output=output):
+                run.return_value.returncode = code
+                run.return_value.stdout = output
+                with self.assertRaises(ConfigurationError):
+                    detect_factorio_version("factorio.exe")
+
+    @patch("factorio_server_manager.app.subprocess.run")
+    def test_version_detection_wraps_process_failures(self, run) -> None:
+        for error in (OSError("missing executable"), subprocess.TimeoutExpired("factorio.exe", 10)):
+            with self.subTest(error=type(error).__name__):
+                run.side_effect = error
+                with self.assertRaises(ConfigurationError):
+                    detect_factorio_version("factorio.exe")
 
     def test_stable_edition_accepts_only_current_stable(self) -> None:
         edition = resolve_edition({STABLE_EDITION_ENV: STABLE_EDITION_VALUE})
@@ -76,7 +106,8 @@ class ServerCoreTests(unittest.TestCase):
         edition = resolve_edition({})
         self.assertFalse(edition.stable_only)
         self.assertEqual(edition.supported_versions, ADAPTIVE_FACTORIO_VERSIONS)
-        self.assertEqual(edition.supported_versions[-1], "2.1.23")
+        self.assertEqual(edition.supported_versions[-1], "2.1.28")
+        self.assertIn("2.1.23", edition.supported_versions)
 
     @patch("factorio_server_manager.app.detect_factorio_version")
     @patch("factorio_server_manager.app.discover_factorio_executables")
@@ -86,23 +117,27 @@ class ServerCoreTests(unittest.TestCase):
         recent = Path(r"C:\Factorio-2.1.16\factorio.exe")
         new = Path(r"C:\Factorio-2.1.17\factorio.exe")
         stable = Path(r"C:\Factorio-2.1.23\factorio.exe")
-        discover.return_value = [old, previous, recent, new, stable]
+        experimental = Path(r"C:\Factorio-2.1.28\factorio.exe")
+        discover.return_value = [old, previous, recent, new, stable, experimental]
         versions = {
             str(old): "2.0.77",
             str(previous): "2.1.14",
             str(recent): "2.1.16",
             str(new): "2.1.17",
             str(stable): "2.1.23",
+            str(experimental): "2.1.28",
         }
         detect.side_effect = versions.__getitem__
         self.assertEqual(
             SUPPORTED_FACTORIO_VERSIONS,
-            ("2.0.77", "2.1.14", "2.1.16", "2.1.17", "2.1.23"),
+            ("2.0.77", "2.1.14", "2.1.16", "2.1.17", "2.1.23", "2.1.28"),
         )
-        self.assertEqual(
-            ServerManagerApp._find_supported_factorio(old),
-            (old, "2.0.77"),
-        )
+        for selected in discover.return_value:
+            with self.subTest(selected=selected):
+                self.assertEqual(
+                    ServerManagerApp._find_supported_factorio(selected),
+                    (selected, versions[str(selected)]),
+                )
 
     @patch("factorio_server_manager.app.detect_factorio_version")
     @patch("factorio_server_manager.app.discover_factorio_executables")
@@ -112,18 +147,20 @@ class ServerCoreTests(unittest.TestCase):
         recent = Path(r"C:\Factorio-2.1.16\factorio.exe")
         new = Path(r"C:\Factorio-2.1.17\factorio.exe")
         stable = Path(r"C:\Factorio-2.1.23\factorio.exe")
-        discover.return_value = [old, previous, recent, new, stable]
+        experimental = Path(r"C:\Factorio-2.1.28\factorio.exe")
+        discover.return_value = [old, previous, recent, new, stable, experimental]
         versions = {
             str(old): "2.0.77",
             str(previous): "2.1.14",
             str(recent): "2.1.16",
             str(new): "2.1.17",
             str(stable): "2.1.23",
+            str(experimental): "2.1.28",
         }
         detect.side_effect = versions.__getitem__
         self.assertEqual(
             ServerManagerApp._find_supported_factorio(),
-            (stable, "2.1.23"),
+            (experimental, "2.1.28"),
         )
 
     def test_public_server_requires_token(self) -> None:
