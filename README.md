@@ -1,5 +1,7 @@
 # Factorio 多版本自适配开服工具（已适配 2.1.28）
 
+工具版本：**v1.4.1**。修复使用 Lua 指令后“成就标记找到 0 处”的问题。
+
 Windows 图形化专用服务器管理器，同时支持：
 
 - Factorio 2.0.77 正式版（build 84539）
@@ -58,6 +60,10 @@ Windows 测试版处理远程 `/quit` 时可能触发的崩溃。
 
 ## 成就标记修复
 
+v1.4.1 保留会随指令使用变化的确认时间字段，不再要求该字段全为 `FF`。
+修复只清除控制台命令与编辑器两个标记，保留第三状态字段、时间数据和 ZIP 注释。
+遇到无法识别或定位不唯一的格式仍会拒绝写入；成功前会创建原存档备份。
+
 服务器停止后，可点击“清除成就标记”，将所选 Factorio 2.1.x 存档中的
 控制台命令与编辑器标记清零。工具会先在存档目录创建带时间戳的备份，
 通过 ZIP 完整性校验后再原子替换原文件。修复时不要让其他 Factorio 进程
@@ -94,3 +100,12 @@ python -m tests.local_smoke --factorio-exe "D:\steam\steamapps\common\Factorio\b
 
 安装 PyInstaller 后运行 `powershell -ExecutionPolicy Bypass -File .\build-portable.ps1`。
 EXE、ZIP 与 SHA-256 校验文件生成到 `dist`，不包含本机配置、密码、游戏和存档。
+
+### 成就标记集成验证
+
+```powershell
+python -m tests.achievement_smoke --factorio-exe "D:\steam\steamapps\common\Factorio\bin\x64\factorio.exe"
+```
+
+测试创建临时本体和太空时代地图，执行 Lua 指令、保存、修复，并重新由游戏加载和保存。
+也可传入 `--source-save` 与 `--mods-directory` 验证现有地图的副本，不修改源存档。

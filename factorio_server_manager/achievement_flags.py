@@ -26,7 +26,13 @@ class AchievementFlagResult:
     changed: bool
 
 
-_SENTINEL = b"\xff" * 24 + b"PF"
+# The first of the three 64-bit fields after the flags is the console-command
+# confirmation tick. It changes from UINT64_MAX after the first Lua command,
+# so matching all 24 bytes as FF rejects precisely the saves needing repair.
+# The remaining two fields and the following marker stay unchanged in the
+# supported layouts. Preserve the confirmation tick and the third state flag.
+_SENTINEL = b"\xff" * 16 + b"PF"
+_FLAGS_BEFORE_SENTINEL = 3 + 8
 
 
 def clear_achievement_flags(save_path: Path) -> AchievementFlagResult:
@@ -37,12 +43,14 @@ def clear_achievement_flags(save_path: Path) -> AchievementFlagResult:
 
     entries: list[tuple[zipfile.ZipInfo, bytes]] = []
     candidates: list[tuple[int, str, int, bytearray, str]] = []
+    archive_comment = b""
     try:
         with zipfile.ZipFile(save_path, "r") as source:
+            archive_comment = source.comment
             if source.testzip() is not None:
                 raise AchievementFlagError("存档 ZIP 完整性检查失败")
             for index, info in enumerate(source.infolist()):
-                payload = source.read(info.filename)
+                payload = source.read(info)
                 entries.append((copy.copy(info), payload))
                 name = info.filename.rsplit("/", 1)[-1]
                 if not (name.startswith("level.dat") and name[-1:].isdigit()):
@@ -55,8 +63,8 @@ def clear_achievement_flags(save_path: Path) -> AchievementFlagResult:
                     sentinel_at = unpacked.find(_SENTINEL, search_from)
                     if sentinel_at < 0:
                         break
-                    flags_at = sentinel_at - 3
-                    if flags_at >= 0 and all(value in (0, 1) for value in unpacked[flags_at:sentinel_at]):
+                    flags_at = sentinel_at - _FLAGS_BEFORE_SENTINEL
+                    if flags_at >= 0 and all(value in (0, 1) for value in unpacked[flags_at:flags_at + 3]):
                         candidates.append((index, info.filename, flags_at, unpacked, compression))
                     search_from = sentinel_at + 1
     except (OSError, zipfile.BadZipFile, zlib.error) as exc:
@@ -86,6 +94,7 @@ def clear_achievement_flags(save_path: Path) -> AchievementFlagResult:
     try:
         shutil.copy2(save_path, backup_path)
         with zipfile.ZipFile(temp_path, "x") as output:
+            output.comment = archive_comment
             for entry_info, payload in entries:
                 output.writestr(entry_info, payload, compress_type=entry_info.compress_type)
         with zipfile.ZipFile(temp_path, "r") as check:

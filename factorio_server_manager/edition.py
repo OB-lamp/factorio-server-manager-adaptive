@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import Mapping
 
 
+MANAGER_VERSION = "1.4.1"
 STABLE_FACTORIO_VERSION = "2.1.23"
 ADAPTIVE_FACTORIO_VERSIONS = (
     "2.0.77",
@@ -38,7 +39,7 @@ def resolve_edition(environment: Mapping[str, str] | None = None) -> Edition:
 
     return Edition(
         title="Factorio 多版本自适配开服工具",
-        subtitle="已适配 2.1.28 · 独立数据目录、RCON、快捷指令与实时控制台",
+        subtitle=f"v{MANAGER_VERSION} · 已适配 2.1.28 · 独立数据目录、RCON、快捷指令与实时控制台",
         supported_versions=ADAPTIVE_FACTORIO_VERSIONS,
         stable_only=False,
     )
